@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metrics-service
+  namespace: default
+  labels:
+    app: metrics-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: metrics-service
+  template:
+    metadata:
+      labels:
+        app: metrics-service
+    spec:
+      containers:
+        - name: metrics-service
+          image: node:20-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c"]
+          args:
+            - |
+              mkdir -p /app && cd /app
+              echo '{"name":"metrics-service","version":"1.0.0","main":"index.js","dependencies":{"express":"^4.18.2"}}' > package.json
+              npm install
+              echo 'const express = require("express"); const app = express(); app.get("/metrics", (req, res) => res.json({ status: "success", cpu_usage: "24%", memory: "128MB" })); app.listen(4000, () => console.log("Metrics service ready on port 4000"));' > index.js
+              node index.js
+          ports:
+            - containerPort: 4000

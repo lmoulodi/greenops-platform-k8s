@@ -1,0 +1,107 @@
+services:
+  # Reverse Proxy (Nginx) - Point d'entrée unique
+  reverse-proxy:
+    image: nginx:1.25-alpine
+    container_name: greenops-reverse-proxy
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx:/etc/nginx/conf.d:ro
+    networks:
+      - frontend-network
+    depends_on:
+      - auth-service
+      - metrics-service
+
+  # Base de données PostgreSQL (Obligatoire)
+  postgres-db:
+    image: postgres:16-alpine
+    container_name: greenops-postgres
+    environment:
+      POSTGRES_USER: greenadmin
+      POSTGRES_PASSWORD: SuperSecurePassword123!
+      POSTGRES_DB: greenops_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database:/docker-entrypoint-initdb.d:ro
+    networks:
+      - backend-network
+    expose:
+      - "5432"
+
+  # Système de Cache Redis (Obligatoire)
+  redis-cache:
+    image: redis:7-alpine
+    container_name: greenops-redis
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - backend-network
+    expose:
+      - "6379"
+
+  # Service d'Authentification JWT (Node.js)
+  auth-service:
+    image: node:20-alpine
+    container_name: greenops-auth
+    command: sh -c "echo 'Auth service online' && sleep 3600"
+    networks:
+      - frontend-network
+      - backend-network
+    expose:
+      - "3000"
+    depends_on:
+      - postgres-db
+
+  # Service Métriques Énergétiques (Python)
+  metrics-service:
+    image: python:3.11-slim
+    container_name: greenops-metrics
+    command: sh -c "echo 'Metrics service online' && sleep 3600"
+    networks:
+      - frontend-network
+      - backend-network
+    expose:
+      - "8000"
+    depends_on:
+      - postgres-db
+      - redis-cache
+
+  # Serveur de Collecte de Métriques Prometheus (Obligatoire)
+  prometheus:
+    image: prom/prometheus:v2.45.0
+    container_name: greenops-prometheus
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    networks:
+      - frontend-network
+      - backend-network
+    ports:
+      - "9090:9090"
+
+  # Outil de Visualisation Grafana (Obligatoire)
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: greenops-grafana
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - frontend-network
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+
+networks:
+  frontend-network:
+    driver: bridge
+  backend-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
